@@ -25,4 +25,6 @@ bool btIsConnected();
 bool btTakeTrackChange(BtSnapshot& s);
 bool btTakePosition(uint32_t& positionMs);
 bool btTakePlayState(bool& playing);
-bool btTakeArt(const uint16_t** pixels, int* w, int* h);   // 64x64 RGB565 cover
+// 64x64 cover. mono = true: 1 bit per pixel (512 bytes, MSB first, row by row).
+// mono = false: RGB565 (8192 bytes). Returns true once when a new cover is complete.
+bool btTakeArt(const uint8_t** data, bool* mono);

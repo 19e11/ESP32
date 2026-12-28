@@ -5,8 +5,8 @@
 // Packets sent by the phone app (all numbers little-endian):
 //   0x01 TRACK : [src u8][duration u32][titleLen][artistLen][albumLen][appLen] + title + artist + album + app
 //   0x02 STATE : [playing u8][position u32]
-//   0x03 ARTHDR: [w u8][h u8][totalBytes u16]
-//   0x04 ARTDAT: [offset u16] + pixel bytes (RGB565, little-endian)
+//   0x03 ARTHDR: [w u8][h u8][totalBytes u16]   512 bytes = 1-bit picture, 8192 = RGB565
+//   0x04 ARTDAT: [offset u16] + picture bytes
 //   0x05 ARTOFF: no cover for this track
 
 static const char* SERVICE_UUID = "7d0a0001-1f5b-4e5c-9a58-5b4d1b0e0001";
@@ -51,7 +51,7 @@ static bool     playing = false; static bool playNew = false;
 
 static uint16_t artBuf[64 * 64];
 static uint32_t artTotal = 0, artGot = 0;
-static bool     artActive = false, artNew = false;
+static bool     artActive = false, artNew = false, artMono = false;
 
 // Keep plain ASCII only: the screen font cannot draw other scripts (they become '?').
 static void copyAscii(char* dst, size_t cap, const uint8_t* src, size_t n) {
@@ -96,8 +96,12 @@ static void handleFrame(const uint8_t* d, size_t n) {
       break;
     case 0x03:                                     // ART header
       if (n < 5) return;
-      if (d[1] == 64 && d[2] == 64 && (d[3] | (d[4] << 8)) == 64 * 64 * 2) {
-        artTotal = 64 * 64 * 2; artGot = 0; artActive = true; artNew = false;
+      {
+        uint32_t total = d[3] | (d[4] << 8);
+        if (d[1] == 64 && d[2] == 64 && (total == 64 * 64 / 8 || total == 64 * 64 * 2)) {
+          artTotal = total; artMono = (total == 64 * 64 / 8);
+          artGot = 0; artActive = true; artNew = false;
+        }
       }
       break;
     case 0x04: {                                   // ART data
@@ -155,8 +159,8 @@ bool btTakeTrackChange(BtSnapshot& s) {
 }
 bool btTakePosition(uint32_t& p) { if (!posNew) return false; p = posMs; posNew = false; return true; }
 bool btTakePlayState(bool& pl)   { if (!playNew) return false; pl = playing; playNew = false; return true; }
-bool btTakeArt(const uint16_t** px, int* w, int* h) {
+bool btTakeArt(const uint8_t** data, bool* mono) {
   if (!artNew) return false;
-  artNew = false; *px = artBuf; *w = 64; *h = 64;
+  artNew = false; *data = (const uint8_t*)artBuf; *mono = artMono;
   return true;
 }
